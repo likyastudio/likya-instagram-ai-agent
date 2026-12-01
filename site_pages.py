@@ -38,9 +38,20 @@ def caption_word(caption: str) -> str:
     return norm(m.group(1)) if m else ""
 
 
+def is_blank(page) -> bool:
+    """Panelde açılmış ama içi boş sayfa: site adresi, link, prompt ya da adım yok (DM'de boş "Kaynaklar" gider).
+
+    Böyle bir sayfa gönderiyi "bağlı" tutmamalı; yorum kelimesi bir site sayfasıyla eşleşirse onun yerine geçer.
+    """
+    if not isinstance(page, dict):
+        return True
+    return not ((page.get("external_url") or "").strip() or any((l or {}).get("url") for l in page.get("links") or [])
+                or page.get("prompts") or page.get("steps") or "http" in (page.get("dm_message") or ""))
+
+
 def _used(page: dict, bound_pages: dict[str, dict]) -> bool:
     for p in bound_pages.values():
-        if not isinstance(p, dict):
+        if not isinstance(p, dict) or is_blank(p):
             continue
         if p.get("slug") == page.get("slug") or (p.get("external_url") or "") == page.get("url"):
             return True
@@ -75,7 +86,7 @@ def find_site_bindings(site: list[dict], posts: list[dict], bound_pages: dict[st
     taken: set[str] = set()
     for post in posts:
         mid = str(post.get("id") or "")
-        if not mid or mid in bound_pages:
+        if not mid or (mid in bound_pages and not is_blank(bound_pages[mid])):
             continue
         page = words.get(caption_word(post.get("caption") or ""))
         if not page or page["slug"] in taken or _used(page, bound_pages) or not _recent_enough(post, page):

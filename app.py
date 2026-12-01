@@ -371,10 +371,13 @@ async def _bind_site_pages(bindings: dict[str, dict], how: str) -> list[tuple[st
     data = await STORE.load(force=True)
     done = []
     for mid, sp in bindings.items():
-        if mid in data["pages"] or site_pages._used(sp, data["pages"]):
+        old = data["pages"].get(mid)
+        if (old is not None and not site_pages.is_blank(old)) or site_pages._used(sp, data["pages"]):
             continue
         page = site_pages.to_panel_page(sp, data.get("drafts", {}).pop(sp["slug"], None))
         page.update(auto_bound=True, bound_at=_now_iso(), bound_by=how)
+        if old is not None:
+            page["replaced_blank"] = old.get("slug", "")
         data["pages"][mid] = page
         done.append((mid, sp["slug"]))
     if done:
@@ -431,7 +434,7 @@ async def handle_comment(comment_id: str, text: str, username: str = "", media_i
     data = await STORE.load()
     settings, pages = data["settings"], data["pages"]
     page = pages.get(str(media_id))
-    if page is None and media_id:
+    if media_id and (page is None or site_pages.is_blank(page)):
         # Yeni videoya ilk yorum: gönderi listesini tazeleyip sitedeki sayfa / hazır taslakla eşleştirmeyi dene
         known = any(m["id"] == str(media_id) for m in MEDIA_CACHE["items"])
         media = await fetch_instagram_media(fresh=not known)

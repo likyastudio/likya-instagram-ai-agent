@@ -646,3 +646,26 @@ def test_comment_word_binds_when_caption_has_no_phrase(outbox, monkeypatch):
     set_media(monkeypatch, [media("889", "Başka video", ts="2026-11-27T05:00:00+0000")])
     post_comment(cid="c2", media="889", text="AİLE")
     assert "aile-dolandiricilik" not in outbox["private"][1][1]
+
+
+def test_blank_panel_page_is_replaced_by_site_page(outbox, monkeypatch):
+    # 01.12.2026: 040 videosu panelde içi boş bir sayfaya bağlıydı; DM'de boş "Kaynaklar" gidiyordu
+    set_site(monkeypatch, SITE)
+    set_media(monkeypatch, [media("901", "Liste için yoruma SAHNE yaz", ts="2026-11-27T03:05:00+0000")])
+    blank = {"title": "Claude ile video", "slug": "claude-ile-video", "body": "Kaynaklar", "links": [],
+             "prompts": [], "steps": [], "external_url": "", "dm_message": "", "is_active": True}
+    data = asyncio.run(ig.STORE.load())
+    data["pages"]["901"] = blank
+    asyncio.run(ig.STORE.save(data))
+    post_comment(media="901", text="SAHNE")
+    assert "https://likyastudios.live/prompt/claude-animasyon-skilleri" in outbox["private"][0][1]
+    page = asyncio.run(ig.STORE.load(force=True))["pages"]["901"]
+    assert page["slug"] == "claude-animasyon-skilleri" and page["replaced_blank"] == "claude-ile-video"
+
+
+def test_filled_panel_page_is_kept():
+    filled = {"slug": "elle", "links": [{"label": "Repo", "url": "https://github.com/x/y"}]}
+    posts = [media("a", "yoruma GÖRSEL yaz", ts="2026-11-25T03:03:00+0000")]
+    assert site_pages.find_site_bindings(SITE, posts, {"a": filled}) == {}
+    assert set(site_pages.find_site_bindings(SITE, posts, {"a": {"slug": "bos", "links": []}})) == {"a"}
+    assert not site_pages.is_blank({"dm_message": "Link: https://x.com"})
